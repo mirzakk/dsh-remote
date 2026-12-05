@@ -59,7 +59,7 @@
       var r = await fetch(worker + "/__status", { cache: "no-store" });
       var j = await r.json();
       if (j.online) { say("ok", "Bağlı, açılıyor…"); location.replace(worker + "/"); return; }
-      say("bad", "Bilgisayar şu an çevrimdışı. Açılınca otomatik bağlanacak.");
+      say("bad", "DSH masaüstü uygulaması kapalı ya da bilgisayar çevrimdışı. Açılınca otomatik bağlanacak.");
     } catch (e) {
       say("bad", "Sunucuya ulaşılamıyor. Yeniden denenecek.");
     }

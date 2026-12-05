@@ -93,12 +93,16 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
     if (!env.ADMIN_KEY || !safeEq(auth, `Bearer ${env.ADMIN_KEY}`)) return new Response("unauthorized", { status: 401 });
     if (path === "/__admin/tunnel" && req.method === "PUT") {
       const b = await req.json().catch(() => null);
-      if (!b || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/.test(b.url || "") || !b.token) return new Response("bad body", { status: 400 });
-      const prev = JSON.parse((await env.STATE.get("tunnel")) || "null");
-      const changed = !prev || prev.url !== b.url || prev.token !== b.token;
+      if (!b || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/.test(b.url || "") || !(b.token || b.cookie)) return new Response("bad body", { status: 400 });
       if (b.authority !== undefined && !/^127\.0\.0\.1:\d{2,5}$/.test(b.authority)) return new Response("bad authority", { status: 400 });
-      await env.STATE.put("tunnel", JSON.stringify({ url: b.url.replace(/\/$/, ""), token: b.token, authority: b.authority, updated: now() }));
-      if (changed) await env.STATE.delete("dshCookie"); // new upstream -> log in again on next request
+      if (b.cookie !== undefined && !/^dsh-auth-[A-Za-z0-9_-]+=v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(b.cookie)) return new Response("bad cookie", { status: 400 });
+      const url = b.url.replace(/\/$/, "");
+      const prev = JSON.parse((await env.STATE.get("tunnel")) || "null");
+      const changed = !prev || prev.url !== url || prev.token !== b.token;
+      await env.STATE.put("tunnel", JSON.stringify({ url, token: b.token, authority: b.authority, updated: now() }));
+      // cookie mode: the supervisor signs the host's own browser cookie (no launch token); token mode: log in lazily
+      if (b.cookie) await env.STATE.put("dshCookie", JSON.stringify({ value: b.cookie, for: url }));
+      else if (changed) await env.STATE.delete("dshCookie"); // new upstream -> log in again on next request
       return Response.json({ ok: true, changed });
     }
     if (path === "/__admin/revoke" && req.method === "POST") {
@@ -109,6 +113,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
   }
 
   async function upstreamLogin(env, tun) {
+    if (!tun.token) return null; // cookie mode: only the supervisor can mint a new one (<=30 s)
     const r = await fetchImpl(`${tun.url}/?token=${encodeURIComponent(tun.token)}`, { redirect: "manual" });
     const sc = r.headers.get("set-cookie");
     if (!sc) return null;
