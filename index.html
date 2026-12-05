@@ -298,7 +298,7 @@
 
   async function enter(pw) {
     var cfg = await loadConfig();
-    var res = await decrypt(cfg, pw);
+    var res = cfg.ct ? await decrypt(cfg, pw) : { obj: cfg, key: null };
     var obj = res.obj;
     if (!obj || !obj.url) throw new Error("yapılandırma boş");
     password = pw;
@@ -309,6 +309,8 @@
 
   async function boot() {
     $("remember").disabled = false;
+
+    try { await enter(""); return; } catch (e) {}  // acik (sifresiz) config varsa dogrudan ac
 
     var saved = null;
     try { saved = localStorage.getItem(STORE_KEY); } catch (e) {}
@@ -362,7 +364,7 @@
 
   $("reconnectBtn").addEventListener("click", async function () {
     $("menu").hidden = true;
-    if (!password) return;
+    if (password === null) return;
     veil(true, "Yeniden bağlanılıyor");
     try { await sync(); } catch (e) {}
     veil(false);
@@ -376,7 +378,7 @@
   });
 
   boot();
-  setInterval(function () { if (password) sync(); }, 20000);
+  setInterval(function () { if (password !== null) sync(); }, 20000);
 
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && password) sync();

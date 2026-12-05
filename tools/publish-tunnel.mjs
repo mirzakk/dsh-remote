@@ -1,8 +1,7 @@
 // Starts a temporary cloudflared tunnel to the local DSH web port and publishes its
 // URL into the encrypted config.json of this repo (GitHub Pages). Re-publishes when
 // the tunnel restarts. Needs: gh (logged in), cloudflared, env DSH_REMOTE_PASSWORD.
-// Keeps the other encrypted fields (services) and refuses to run if the password
-// cannot decrypt the current config.json.
+// Encrypted mode (DSH_REMOTE_PASSWORD set) keeps the other fields and refuses to run on a wrong password.
 import { spawn, execFile } from "node:child_process";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,7 +15,7 @@ const INTERVAL_MS = Number(process.env.DSH_PUBLISH_INTERVAL_SEC || 60) * 1000;
 const ITER = 310000;
 const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
 
-if (!PASSWORD) { console.error("DSH_REMOTE_PASSWORD is not set"); process.exit(1); }
+// Without DSH_REMOTE_PASSWORD the config is written in plain JSON (site opens without a password).
 
 
 function run(cmd, args, input) {
@@ -47,11 +46,11 @@ async function putRemote(cfg, sha, message) {
 let publishedUrl = null;
 async function publish(url) {
   const { sha, cfg } = await getRemote();
-  const current = await decryptCfg(cfg, PASSWORD); // throws if the password is wrong
+  // Encrypted remote and no password: cannot read it, so it is replaced with the plain config.
+  const current = cfg.ct ? (PASSWORD ? await decryptCfg(cfg, PASSWORD) : {}) : cfg;
   if (current.url === url) { publishedUrl = url; return; }
-  const next = { ...current, url };
-  const enc = await encryptObj(next, PASSWORD);
-  await putRemote(enc, sha, `update tunnel config (auto) ${new Date().toISOString()}`);
+  const out = PASSWORD ? await encryptObj({ ...current, url }, PASSWORD) : { url, updated: new Date().toISOString() };
+  await putRemote(out, sha, `update tunnel config (auto) ${new Date().toISOString()}`);
   publishedUrl = url;
   console.log(`[publish] ${new Date().toISOString()} ${url}`);
 }
