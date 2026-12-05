@@ -6,6 +6,7 @@ import { spawn, execFile } from "node:child_process";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { homedir } from "node:os";
 import { decryptCfg, encryptObj } from "./crypto.mjs";
 
 const REPO = process.env.DSH_REMOTE_REPO || "mirzakk/dsh-remote";
@@ -43,11 +44,24 @@ async function putRemote(cfg, sha, message) {
   } finally { await unlink(tmp).catch(() => {}); }
 }
 
+// DSH refuses tunnel Hosts missing from trustedHosts (403 "forbidden"). Keep the global patch in step;
+// shortcut: DSH reads it only at start, so a changed host needs a DSH restart.
+async function syncTrustedHost(url) {
+  const host = new URL(url).host;
+  const file = join(homedir(), ".dsh", "cordis.patch.yml");
+  const t = await readFile(file, "utf8");
+  const re = /(- id: connection\r?\n\s+name: "@deepseek-ai\/dsh-client-connection"\r?\n\s+config:\r?\n\s+trustedHosts:\r?\n\s+- )\S+/;
+  if (!re.test(t) || t.includes(`- ${host}`)) return;
+  await writeFile(file, t.replace(re, `$1${host}`));
+  console.log(`[trustedHosts] ${host} written; restart DSH to apply`);
+}
+
 let publishedUrl = null;
 async function publish(url) {
   const { sha, cfg } = await getRemote();
   // Encrypted remote and no password: cannot read it, so it is replaced with the plain config.
   const current = cfg.ct ? (PASSWORD ? await decryptCfg(cfg, PASSWORD) : {}) : cfg;
+  await syncTrustedHost(url).catch((e) => console.error("[trustedHosts]", e.message));
   if (current.url === url) { publishedUrl = url; return; }
   const out = PASSWORD ? await encryptObj({ ...current, url }, PASSWORD) : { url, updated: new Date().toISOString() };
   await putRemote(out, sha, `update tunnel config (auto) ${new Date().toISOString()}`);
