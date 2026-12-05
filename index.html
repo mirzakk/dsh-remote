@@ -71,7 +71,7 @@
 
   (async function boot() {
     try {
-      var cfg = await (await fetch("config.json?_=" + Date.now(), { cache: "no-store" })).json();
+      var cfg = await (await fetch("remote.json?_=" + Date.now(), { cache: "no-store" })).json();
       worker = String(cfg.worker || "").replace(/\/+$/, "");
       if (!/^https:\/\/[a-z0-9.-]+$/i.test(worker)) throw new Error("config");
     } catch (e) {
