@@ -42,7 +42,7 @@ test("supervisor: pushes tunnel+full token, retries a down Worker, re-pushes aft
     const first = await until(() => puts[0]);
     assert.equal(first.url, "https://fake-tunnel-1.trycloudflare.com");
     assert.match(first.token, /^T[a-z0-9]+END$/, "token must be complete (partial chunk must not be pushed)");
-    assert.match(readFileSync(args, "utf8"), /--trusted-host fake-tunnel-1\.trycloudflare\.com/);
+    assert.equal(first.authority, "127.0.0.1:3098");
     assert.match(readFileSync(args, "utf8"), /--profile web --no-open --port 3098/);
     const n = puts.length;
     await until(() => puts.length > n + 1); // heartbeat keeps pushing
@@ -52,7 +52,6 @@ test("supervisor: pushes tunnel+full token, retries a down Worker, re-pushes aft
     for (const pid of pids) execFileSync("taskkill", ["/pid", pid, "/f"], { stdio: "ignore" });
 
     const second = await until(() => puts.find((p) => p.url === "https://fake-tunnel-2.trycloudflare.com"));
-    assert.match(readFileSync(args, "utf8"), /--trusted-host fake-tunnel-2\.trycloudflare\.com/);
     assert.notEqual(second.token, puts[0].token, "new dsh process -> new token pushed");
   } finally {
     sup.kill();

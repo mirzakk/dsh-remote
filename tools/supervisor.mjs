@@ -48,7 +48,7 @@ function watch(p, onText) {
 
 function startTunnel() {
   state = { url: null, token: null, pushed: false };
-  const p = spawn(CF_CMD[0], [...CF_CMD.slice(1), "tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${PORT}`], { windowsHide: true });
+  const p = spawn(CF_CMD[0], [...CF_CMD.slice(1), "tunnel", "--no-autoupdate", "--http-host-header", `127.0.0.1:${PORT}`, "--url", `http://127.0.0.1:${PORT}`], { windowsHide: true });
   tunnel = p;
   watch(p, (t) => {
     const m = t.match(URL_RE);
@@ -61,8 +61,7 @@ function startTunnel() {
 function startDsh() {
   state.token = null;
   state.pushed = false;
-  const host = new URL(state.url).host;
-  const p = spawn(DSH_CMD[0], [...DSH_CMD.slice(1), "--profile", "web", "--no-open", "--port", PORT, "--trusted-host", host], { windowsHide: true });
+  const p = spawn(DSH_CMD[0], [...DSH_CMD.slice(1), "--profile", "web", "--no-open", "--port", PORT], { windowsHide: true });
   dsh = p;
   watch(p, (t) => {
     const m = t.match(TOKEN_RE);
@@ -78,7 +77,7 @@ async function push() {
     const r = await fetch(`${cfg.workerUrl.replace(/\/$/, "")}/__admin/tunnel`, {
       method: "PUT",
       headers: { authorization: `Bearer ${cfg.adminKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ url: state.url, token: state.token }),
+      body: JSON.stringify({ url: state.url, token: state.token, authority: `127.0.0.1:${PORT}` }),
     });
     if (!r.ok) throw new Error(`worker ${r.status}`);
     if (!state.pushed) log("[worker] updated", state.url);

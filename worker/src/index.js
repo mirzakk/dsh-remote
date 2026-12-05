@@ -96,7 +96,8 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
       if (!b || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/.test(b.url || "") || !b.token) return new Response("bad body", { status: 400 });
       const prev = JSON.parse((await env.STATE.get("tunnel")) || "null");
       const changed = !prev || prev.url !== b.url || prev.token !== b.token;
-      await env.STATE.put("tunnel", JSON.stringify({ url: b.url.replace(/\/$/, ""), token: b.token, updated: now() }));
+      if (b.authority !== undefined && !/^127\.0\.0\.1:\d{2,5}$/.test(b.authority)) return new Response("bad authority", { status: 400 });
+      await env.STATE.put("tunnel", JSON.stringify({ url: b.url.replace(/\/$/, ""), token: b.token, authority: b.authority, updated: now() }));
       if (changed) await env.STATE.delete("dshCookie"); // new upstream -> log in again on next request
       return Response.json({ ok: true, changed });
     }
@@ -125,13 +126,14 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
     if (!tun) return html(503, "<h2>DSH çevrimdışı</h2><p>Bilgisayar henüz bağlanmadı.</p><script>setTimeout(()=>location.reload(),5000)</script>");
     const u = new URL(req.url);
     const origin = new URL(tun.url).origin;
+    const upOrigin = tun.authority ? `http://${tun.authority}` : origin; // DSH only trusts loopback Origin/Host for /api
     const spare = !["GET", "HEAD"].includes(req.method) ? req.clone() : null; // body can be sent once; keep a copy for the re-login retry
     const build = (cookie, src) => {
       const h = new Headers(src.headers);
       for (const n of [...h.keys()]) if (n.startsWith("cf-") || n.startsWith("x-forwarded") || n === "x-real-ip") h.delete(n);
       h.set("cookie", cookie || "");
-      if (h.has("origin")) h.set("origin", origin);
-      if (h.has("referer")) h.set("referer", origin + "/");
+      if (h.has("origin")) h.set("origin", upOrigin);
+      if (h.has("referer")) h.set("referer", upOrigin + "/");
       return new Request(origin + u.pathname + u.search, { method: src.method, headers: h, body: ["GET", "HEAD"].includes(src.method) ? undefined : src.body, redirect: "manual", duplex: "half" });
     };
     let cookie, r;
@@ -150,7 +152,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
     const out = new Response(r.body, r);
     out.headers.delete("set-cookie");
     const loc = out.headers.get("location");
-    if (loc && loc.startsWith(origin)) out.headers.set("location", u.origin + loc.slice(origin.length));
+    for (const o of [origin, upOrigin]) if (loc && loc.startsWith(o)) out.headers.set("location", u.origin + loc.slice(o.length));
     return out;
   }
 
