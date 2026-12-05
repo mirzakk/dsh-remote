@@ -5,3 +5,4 @@ LINK.txt
 secrets.json
 agent/node_modules/
 worker/.dev.vars
+config.json
