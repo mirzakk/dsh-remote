@@ -2,402 +2,86 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>DSH Remote</title>
 <style>
-  :root {
-    --bg: #0d1117; --panel: #161b22; --line: #2b3648; --text: #e8ecf3;
-    --muted: #93a1b5; --accent: #4c8dff; --bad: #d1464b; --ok: #3fb950;
-  }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body {
-    background: var(--bg); color: var(--text);
-    font: 14px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  /* ---- kilit ekrani ---- */
-  #lock {
-    min-height: 100%; display: flex; align-items: center; justify-content: center;
-    padding: 24px;
-  }
-  .card {
-    width: min(360px, 100%); background: var(--panel); border: 1px solid var(--line);
-    border-radius: 16px; padding: 26px 24px 20px; box-shadow: 0 24px 60px rgba(0,0,0,.45);
-  }
-  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
-  .logo {
-    width: 30px; height: 30px; border-radius: 9px; flex: none;
-    background: linear-gradient(145deg, #4c8dff, #7b5cff);
-    display: grid; place-items: center; font-weight: 700; font-size: 15px; color: #fff;
-  }
-  .brand h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .2px; }
-  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-
-  label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
-  input[type=password] {
-    width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
-    background: #0f1620; color: var(--text); font: inherit; outline: none;
-  }
-  input[type=password]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(76,141,255,.18); }
-  .row { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; }
-  .row input[type=checkbox] { accent-color: var(--accent); }
-  .row span { font-size: 12px; color: var(--muted); }
-  button {
-    width: 100%; margin-top: 16px; padding: 11px 14px; border: 0; border-radius: 10px;
-    background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
-  }
-  button:disabled { opacity: .6; cursor: default; }
-  .err { min-height: 18px; margin-top: 10px; font-size: 12px; color: var(--bad); }
-  .foot { margin-top: 14px; font-size: 11px; color: #6b7889; text-align: center; }
-
-  /* ---- uygulama ---- */
-  #app { position: fixed; inset: 0; display: none; background: var(--bg); }
-  #app.on { display: block; }
-  #frame { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
-
-  #hud {
-    position: fixed; right: 12px; bottom: 12px; z-index: 5;
-    display: flex; align-items: center; gap: 6px;
-    padding: 6px 6px 6px 12px; border-radius: 999px; font-size: 12px;
-    background: rgba(13,17,23,.85); border: 1px solid var(--line);
-    color: var(--muted); backdrop-filter: blur(8px);
-  }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
-  .dot.warn { background: #d29922; }
-  .dot.bad { background: var(--bad); }
-
-  .menuBtn {
-    width: 26px; height: 26px; border: 0; border-radius: 50%;
-    background: transparent; color: var(--muted); font-size: 16px; line-height: 1;
-    cursor: pointer; padding: 0;
-  }
-  .menuBtn:hover { background: rgba(127,127,127,.18); color: var(--text); }
-
-  #menu {
-    position: fixed; right: 12px; bottom: 52px; z-index: 6; min-width: 180px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.5);
-  }
-  #menu[hidden] { display: none; }
-  #menu button {
-    display: block; width: 100%; text-align: left; margin: 0; padding: 9px 12px;
-    border: 0; border-radius: 7px; background: transparent; color: var(--text);
-    font: inherit; font-size: 13px; cursor: pointer;
-  }
-  #menu button:hover { background: rgba(127,127,127,.16); }
-  #logoutBtn { color: #ff8a8a; }
-  .sep { height: 1px; background: var(--line); margin: 5px 4px; }
-
-  #veil {
-    position: fixed; inset: 0; z-index: 4; display: none;
-    place-items: center; background: rgba(13,17,23,.86); backdrop-filter: blur(4px);
-    text-align: center; padding: 24px;
-  }
-  #veil.on { display: grid; }
-  #veil h2 { font-size: 15px; margin: 0 0 6px; font-weight: 600; }
-  #veil p { margin: 0; font-size: 12px; color: var(--muted); }
-  .spinner {
-    width: 28px; height: 28px; margin: 0 auto 12px;
-    border: 3px solid rgba(76,141,255,.25); border-top-color: var(--accent);
-    border-radius: 50%; animation: spin .8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f1115; color: #e8eaed; font: 16px/1.5 system-ui, sans-serif; }
+  main { width: min(26rem, 90vw); text-align: center; }
+  h1 { font-size: 1.25rem; margin: 0 0 .25rem; }
+  p { margin: .25rem 0; color: #9aa0a6; }
+  .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: #f9ab00; margin-right: .4rem; }
+  .ok .dot { background: #34a853; } .bad .dot { background: #ea4335; }
+  a { color: #8ab4f8; }
+  button { margin-top: 1rem; padding: .6rem 1.2rem; border-radius: .5rem; border: 0; background: #8ab4f8; color: #0f1115; font: inherit; cursor: pointer; }
 </style>
 </head>
 <body>
-
-<div id="lock">
-  <div class="card">
-    <div class="brand">
-      <div class="logo">D</div>
-      <div>
-        <h1>DSH Remote</h1>
-        <p>Uzak erişim</p>
-      </div>
-    </div>
-
-    <form id="form" autocomplete="off">
-      <label for="pw">Parola</label>
-      <input id="pw" type="password" spellcheck="false" autocomplete="current-password" placeholder="••••••••">
-
-      <div class="row">
-        <input id="remember" type="checkbox">
-        <span>Bu cihazda hatırla (otomatik bağlan)</span>
-      </div>
-
-      <button id="submit" type="submit">Bağlan</button>
-      <div class="err" id="err"></div>
-    </form>
-
-    <div class="foot" id="foot">Tünel adresi ve servisler AES-256 ile şifreli saklanır.</div>
-  </div>
-</div>
-
-<div id="app">
-  <iframe id="frame" title="DeepSeek Harness" allow="clipboard-read; clipboard-write; microphone; fullscreen" referrerpolicy="no-referrer"></iframe>
-
-  <div id="veil"><div>
-    <div class="spinner"></div>
-    <h2>Bağlanıyor…</h2>
-    <p id="veilMsg">Tünel aranıyor</p>
-  </div></div>
-
-  <div id="hud">
-    <span class="dot" id="dot"></span>
-    <span id="hudMsg">Hazır</span>
-    <button class="menuBtn" id="menuBtn" title="Menü" type="button">⋮</button>
-  </div>
-
-  <div id="menu" hidden>
-    <button id="logoutBtn" type="button">Çıkış yap</button>
-    <div class="sep"></div>
-    <button id="reconnectBtn" type="button">Bağlantıyı yenile</button>
-  </div>
-</div>
-
+<main id="box">
+  <h1>DeepSeek Harness</h1>
+  <p id="msg"><span class="dot"></span>Bağlanıyor…</p>
+  <button id="retry" hidden>Yeniden dene</button>
+</main>
 <script>
 (function () {
   "use strict";
+  var box = document.getElementById("box");
+  var msg = document.getElementById("msg");
+  var retry = document.getElementById("retry");
+  var worker = "";
+  var timer = null;
 
-  var CONFIG_URL = "config.json";
-  var STORE_KEY = "dsh.pw.v1";
-  var ITER_DEFAULT = 310000;
-
-  var host = "";
-  var password = null;
-  var key = null;          // AES anahtari (servisler icin)
-  var services = null;     // { delete, mirror, passwd } — config'ten
-  var fails = 0;
-
-  function $(id) { return document.getElementById(id); }
-
-  function b64ToBytes(b64) {
-    var bin = atob(b64), out = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  }
-  function txt(s) { return new TextEncoder().encode(s); }
-
-  // AES anahtari turet (PBKDF2-SHA256, 310k)
-  async function deriveKey(pw, saltB64, iter) {
-    var base = await crypto.subtle.importKey("raw", txt(pw), "PBKDF2", false, ["deriveKey"]);
-    return crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: b64ToBytes(saltB64), iterations: iter || ITER_DEFAULT, hash: "SHA-256" },
-      base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
-    );
+  function say(kind, text) {
+    box.className = kind || "";
+    msg.innerHTML = '<span class="dot"></span>';
+    msg.appendChild(document.createTextNode(text));
   }
 
-  async function decrypt(cfg, pw) {
-    var k = await deriveKey(pw, cfg.salt, cfg.iter);
-    var pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToBytes(cfg.iv) }, k, b64ToBytes(cfg.ct));
-    return { obj: JSON.parse(new TextDecoder().decode(pt)), key: k };
+  // Cihaz anahtarı: #k=... URL parçasındadır (sunucuya/loglara gitmez). Worker'a POST ile iletilir, hiçbir yerde saklanmaz.
+  function enroll(key) {
+    history.replaceState(null, "", location.pathname + location.search);
+    say("", "Bu cihaz tanıtılıyor…");
+    var f = document.createElement("form");
+    f.method = "POST";
+    f.action = worker + "/__login";
+    var i = document.createElement("input");
+    i.type = "hidden"; i.name = "k"; i.value = key;
+    f.appendChild(i);
+    document.body.appendChild(f);
+    f.submit();
   }
 
-  async function loadConfig() {
-    var res = await fetch(CONFIG_URL + "?_=" + Date.now(), { cache: "no-store" });
-    if (!res.ok) throw new Error("config.json: HTTP " + res.status);
-    return res.json();
-  }
-
-  function hostOf(url) { try { return new URL(url).host; } catch (e) { return ""; } }
-
-  function hud(kind, text) {
-    $("dot").className = "dot " + (kind || "");
-    $("hudMsg").textContent = text;
-  }
-  function veil(on, msg) {
-    $("veil").classList.toggle("on", !!on);
-    if (msg) $("veilMsg").textContent = msg;
-  }
-
-  function showApp(h, target) {
-    host = h;
-    $("lock").style.display = "none";
-    $("app").classList.add("on");
-    var f = $("frame");
-    var want = target || ("https://" + h + "/");
-    var cur = "";
-    try { cur = new URL(f.src).host; } catch (e) {}
-    if (cur !== h || !f.src) f.src = want;
-    hud("", "Bağlı");
-    veil(false);
-    watchFrame();
-  }
-
-  // ========================================================================
-  // CIKIS: parola silinir, "hatirla" tiki kaldirilir, login ekranina donulur
-  // ========================================================================
-  function logout() {
-    // 1) Kayitli parolayi sil
-    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
-
-    // 2) Bellekteki her seyi temizle
-    password = null;
-    key = null;
-    services = null;
-    host = "";
-
-    // 3) iframe'i bosalt (oturum kalmasin)
-    var f = $("frame");
-    try { f.src = "about:blank"; } catch (e) {}
-    try { f.removeAttribute("src"); } catch (e) {}
-
-    // 4) Form alanlarini sifirla
-    $("pw").value = "";
-    $("remember").checked = false;
-    $("remember").disabled = true;   // cikis sonrasi deaktif
-    $("err").textContent = "";
-    $("foot").textContent = "Çıkış yapıldı. Parolayı tekrar girin.";
-
-    // 5) Login ekranina don
-    $("app").classList.remove("on");
-    $("lock").style.display = "";
-    $("menu").hidden = true;
-    hud("", "Hazır");
-
-    // 6) Odagi parolaya ver
-    setTimeout(function () { $("pw").focus(); }, 100);
-  }
-
-  async function sync() {
+  async function check() {
+    clearTimeout(timer);
+    retry.hidden = true;
     try {
-      var cfg = await loadConfig();
-      var res = cfg.ct ? await decrypt(cfg, password) : { obj: cfg, key: null };
-      var obj = res.obj;
-      var h = hostOf(obj.url);
-      if (!h) return;
-      // Servis adresleri de guncellensin
-      if (obj.services) services = obj.services;
-      if (h !== host) { veil(true, "Yeni tünel adresi alındı"); showApp(h, obj.url); }
-    } catch (e) {}
-  }
-
-  var loadFails = 0;
-  function watchFrame() {
-    var f = $("frame");
-    if (!f || f.__watching) return;
-    f.__watching = true;
-    f.addEventListener("load", function () {
-      loadFails = 0;
-      veil(false);
-      hud("", "Bağlı");
-    });
-    f.addEventListener("error", function () {
-      loadFails++;
-      if (loadFails >= 2) {
-        veil(true, "Sunucuya ulaşılamıyor");
-        hud("bad", "Bağlantı yok");
-      } else {
-        hud("warn", "Yeniden deneniyor");
-      }
-    });
-  }
-
-  async function enter(pw) {
-    var cfg = await loadConfig();
-    var res = cfg.ct ? await decrypt(cfg, pw) : { obj: cfg, key: null };
-    var obj = res.obj;
-    if (!obj || !obj.url) throw new Error("yapılandırma boş");
-    password = pw;
-    key = res.key;
-    services = obj.services || null;   // sifreli config'ten gelen servis adresleri
-    // DSH cerezi SameSite=Strict: iframe'de oturum acilamaz, bu yuzden ust seviye yonlendirme.
-    // Token repoda tutulmaz; #t=... ile bir kez verilir, bu cihazin localStorage'inda kalir.
-    var TK = "dsh.tok.v1", tok = null;
-    try {
-      var m = location.hash.match(/[#&](?:t|token)=([^&]+)/);
-      if (m) { tok = decodeURIComponent(m[1]); localStorage.setItem(TK, tok); history.replaceState(null, "", location.pathname); }
-      else tok = localStorage.getItem(TK);
-    } catch (e) {}
-    if (!tok) {
-      var v = window.prompt("`dsh web` çıktısındaki adresi (veya token'ı) yapıştırın:") || "";
-      var mm = v.match(/token=([^&\s]+)/);
-      tok = (mm ? mm[1] : v).trim();
-      if (!tok) throw new Error("token gerekli");
-      try { localStorage.setItem(TK, tok); } catch (e) {}
-    }
-    location.replace(obj.url.replace(/\/+$/, "") + "/?token=" + encodeURIComponent(tok));
-  }
-
-  async function boot() {
-    $("remember").disabled = false;
-
-    try { await enter(""); return; } catch (e) {}  // acik (sifresiz) config varsa dogrudan ac
-
-    var saved = null;
-    try { saved = localStorage.getItem(STORE_KEY); } catch (e) {}
-    if (saved) {
-      $("pw").value = saved;
-      $("remember").checked = true;
-      $("foot").textContent = "Kayıtlı parola ile bağlanılıyor…";
-      try {
-        await enter(saved);
-        return;
-      } catch (e) {
-        try { localStorage.removeItem(STORE_KEY); } catch (e2) {}
-        $("pw").value = "";
-        $("remember").checked = false;
-        $("foot").textContent = "Kayıtlı parola geçersiz, yeniden gir.";
-      }
-    }
-    $("pw").focus();
-  }
-
-  $("form").addEventListener("submit", async function (ev) {
-    ev.preventDefault();
-    var pw = $("pw").value;
-    if (!pw) return;
-    $("submit").disabled = true;
-    $("err").textContent = "";
-    try {
-      await enter(pw);
-      if ($("remember").checked) {
-        try { localStorage.setItem(STORE_KEY, pw); } catch (e) {}
-      } else {
-        try { localStorage.removeItem(STORE_KEY); } catch (e) {}
-      }
+      var r = await fetch(worker + "/__status", { cache: "no-store" });
+      var j = await r.json();
+      if (j.online) { say("ok", "Bağlı, açılıyor…"); location.replace(worker + "/"); return; }
+      say("bad", "Bilgisayar şu an çevrimdışı. Açılınca otomatik bağlanacak.");
     } catch (e) {
-      $("err").textContent = "Parola yanlış veya yapılandırma bozuk.";
-      $("pw").select();
-    } finally {
-      $("submit").disabled = false;
+      say("bad", "Sunucuya ulaşılamıyor. Yeniden denenecek.");
     }
-  });
+    retry.hidden = false;
+    timer = setTimeout(check, 5000);
+  }
 
-  // Menu
-  $("menuBtn").addEventListener("click", function (ev) {
-    ev.stopPropagation();
-    $("menu").hidden = !$("menu").hidden;
-  });
-  document.addEventListener("click", function () { $("menu").hidden = true; });
-  $("menu").addEventListener("click", function (ev) { ev.stopPropagation(); });
+  retry.addEventListener("click", check);
 
-  $("logoutBtn").addEventListener("click", logout);
-
-  $("reconnectBtn").addEventListener("click", async function () {
-    $("menu").hidden = true;
-    if (password === null) return;
-    veil(true, "Yeniden bağlanılıyor");
-    try { await sync(); } catch (e) {}
-    veil(false);
-  });
-
-  // Klavye: Esc ile cikis onayi
-  document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape" && $("app").classList.contains("on")) {
-      if (confirm("Çıkış yapılsın mı?")) logout();
+  (async function boot() {
+    try {
+      var cfg = await (await fetch("config.json?_=" + Date.now(), { cache: "no-store" })).json();
+      worker = String(cfg.worker || "").replace(/\/+$/, "");
+      if (!/^https:\/\/[a-z0-9.-]+$/i.test(worker)) throw new Error("config");
+    } catch (e) {
+      say("bad", "Yapılandırma okunamadı.");
+      return;
     }
-  });
-
-  boot();
-  setInterval(function () { if (password !== null) sync(); }, 20000);
-
-  document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && password) sync();
-  });
+    var m = location.hash.match(/[#&]k=([^&]+)/);
+    if (m) { enroll(decodeURIComponent(m[1])); return; }
+    check();
+  })();
 })();
 </script>
 </body>

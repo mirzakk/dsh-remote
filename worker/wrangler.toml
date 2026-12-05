@@ -1,0 +1,13 @@
+name = "dsh-remote"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+PAGES_ORIGIN = "https://mirzakk.github.io"
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "143d1057ea2c4bd386d1cd4eaf5fe5c5"
+
+# Secrets (never in git): ADMIN_KEY, COOKIE_SECRET, DEVICE_KEY_HASHES -> `wrangler secret put`

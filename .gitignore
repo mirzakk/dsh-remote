@@ -1,0 +1,5 @@
+worker/node_modules/
+worker/.wrangler/
+*.log
+LINK.txt
+secrets.json
