@@ -304,7 +304,22 @@
     password = pw;
     key = res.key;
     services = obj.services || null;   // sifreli config'ten gelen servis adresleri
-    showApp(hostOf(obj.url), obj.url);
+    // DSH cerezi SameSite=Strict: iframe'de oturum acilamaz, bu yuzden ust seviye yonlendirme.
+    // Token repoda tutulmaz; #t=... ile bir kez verilir, bu cihazin localStorage'inda kalir.
+    var TK = "dsh.tok.v1", tok = null;
+    try {
+      var m = location.hash.match(/[#&](?:t|token)=([^&]+)/);
+      if (m) { tok = decodeURIComponent(m[1]); localStorage.setItem(TK, tok); history.replaceState(null, "", location.pathname); }
+      else tok = localStorage.getItem(TK);
+    } catch (e) {}
+    if (!tok) {
+      var v = window.prompt("`dsh web` çıktısındaki adresi (veya token'ı) yapıştırın:") || "";
+      var mm = v.match(/token=([^&\s]+)/);
+      tok = (mm ? mm[1] : v).trim();
+      if (!tok) throw new Error("token gerekli");
+      try { localStorage.setItem(TK, tok); } catch (e) {}
+    }
+    location.replace(obj.url.replace(/\/+$/, "") + "/connect?token=" + encodeURIComponent(tok));
   }
 
   async function boot() {
