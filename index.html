@@ -319,7 +319,7 @@
       if (!tok) throw new Error("token gerekli");
       try { localStorage.setItem(TK, tok); } catch (e) {}
     }
-    location.replace(obj.url.replace(/\/+$/, "") + "/connect?token=" + encodeURIComponent(tok));
+    location.replace(obj.url.replace(/\/+$/, "") + "/?token=" + encodeURIComponent(tok));
   }
 
   async function boot() {
