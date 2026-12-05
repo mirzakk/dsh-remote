@@ -10,4 +10,12 @@ PAGES_ORIGIN = "https://mirzakk.github.io"
 binding = "STATE"
 id = "143d1057ea2c4bd386d1cd4eaf5fe5c5"
 
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Relay"]
+
 # Secrets (never in git): ADMIN_KEY, COOKIE_SECRET, DEVICE_KEY_HASHES -> `wrangler secret put`

@@ -1,13 +1,12 @@
-// DSH remote gate + reverse proxy (Cloudflare Worker).
-// Browser -> this Worker (stable host, device-key cookie) -> quick tunnel -> `dsh web`.
-// The DSH launch token and DSH session cookie live only in KV; DSH's own auth stays on.
+// DSH remote gate + reverse relay (Cloudflare Worker + Durable Object).
+// Browser -> this Worker (stable host, device-key cookie) -> Relay DO <== outbound WebSocket from the PC agent ==> DSH desktop host.
+// No tunnel and no inbound port: the PC dials out. DSH's own auth stays on (the agent signs the host cookie locally).
 //
-// Bindings: KV `STATE`; secrets ADMIN_KEY, COOKIE_SECRET, DEVICE_KEY_HASHES (JSON array of sha256 hex).
+// Bindings: KV `STATE` (rate limit, revocation), DO `RELAY`; secrets ADMIN_KEY, COOKIE_SECRET, DEVICE_KEY_HASHES (JSON array of sha256 hex).
 // Var: PAGES_ORIGIN (CORS for /__status).
 
 const COOKIE = "dsh_dev";
 const COOKIE_DAYS = 90;
-const ONLINE_MS = 120_000;
 const LOGIN_FAILS_PER_MIN = 10;
 const enc = new TextEncoder();
 
@@ -91,20 +90,6 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
   async function admin(req, env, path) {
     const auth = req.headers.get("authorization") || "";
     if (!env.ADMIN_KEY || !safeEq(auth, `Bearer ${env.ADMIN_KEY}`)) return new Response("unauthorized", { status: 401 });
-    if (path === "/__admin/tunnel" && req.method === "PUT") {
-      const b = await req.json().catch(() => null);
-      if (!b || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/.test(b.url || "") || !(b.token || b.cookie)) return new Response("bad body", { status: 400 });
-      if (b.authority !== undefined && !/^127\.0\.0\.1:\d{2,5}$/.test(b.authority)) return new Response("bad authority", { status: 400 });
-      if (b.cookie !== undefined && !/^dsh-auth-[A-Za-z0-9_-]+=v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(b.cookie)) return new Response("bad cookie", { status: 400 });
-      const url = b.url.replace(/\/$/, "");
-      const prev = JSON.parse((await env.STATE.get("tunnel")) || "null");
-      const changed = !prev || prev.url !== url || prev.token !== b.token;
-      await env.STATE.put("tunnel", JSON.stringify({ url, token: b.token, authority: b.authority, updated: now() }));
-      // cookie mode: the supervisor signs the host's own browser cookie (no launch token); token mode: log in lazily
-      if (b.cookie) await env.STATE.put("dshCookie", JSON.stringify({ value: b.cookie, for: url }));
-      else if (changed) await env.STATE.delete("dshCookie"); // new upstream -> log in again on next request
-      return Response.json({ ok: true, changed });
-    }
     if (path === "/__admin/revoke" && req.method === "POST") {
       await env.STATE.put("revokedBefore", String(Math.floor(now() / 1000) + 1));
       return Response.json({ ok: true });
@@ -112,73 +97,163 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
     return new Response("not found", { status: 404 });
   }
 
-  async function upstreamLogin(env, tun) {
-    if (!tun.token) return null; // cookie mode: only the supervisor can mint a new one (<=30 s)
-    const r = await fetchImpl(`${tun.url}/?token=${encodeURIComponent(tun.token)}`, { redirect: "manual" });
-    const sc = r.headers.get("set-cookie");
-    if (!sc) return null;
-    const value = sc.split(";")[0];
-    await env.STATE.put("dshCookie", JSON.stringify({ value, for: tun.url }));
-    return value;
-  }
-  async function upstreamCookie(env, tun) {
-    const c = JSON.parse((await env.STATE.get("dshCookie")) || "null");
-    return c && c.for === tun.url ? c.value : upstreamLogin(env, tun);
-  }
-
-  async function proxy(req, env) {
-    const tun = JSON.parse((await env.STATE.get("tunnel")) || "null");
-    if (!tun) return html(503, "<h2>DSH çevrimdışı</h2><p>Bilgisayar henüz bağlanmadı.</p><script>setTimeout(()=>location.reload(),5000)</script>");
-    const u = new URL(req.url);
-    const origin = new URL(tun.url).origin;
-    const upOrigin = tun.authority ? `http://${tun.authority}` : origin; // DSH only trusts loopback Origin/Host for /api
-    const spare = !["GET", "HEAD"].includes(req.method) ? req.clone() : null; // body can be sent once; keep a copy for the re-login retry
-    const build = (cookie, src) => {
-      const h = new Headers(src.headers);
-      for (const n of [...h.keys()]) if (n.startsWith("cf-") || n.startsWith("x-forwarded") || n === "x-real-ip") h.delete(n);
-      h.set("cookie", cookie || "");
-      if (h.has("origin")) h.set("origin", upOrigin);
-      if (h.has("referer")) h.set("referer", upOrigin + "/");
-      return new Request(origin + u.pathname + u.search, { method: src.method, headers: h, body: ["GET", "HEAD"].includes(src.method) ? undefined : src.body, redirect: "manual", duplex: "half" });
-    };
-    let cookie, r;
-    try {
-      cookie = await upstreamCookie(env, tun);
-      r = await fetchImpl(build(cookie, req));
-      if (r.status === 401 && req.headers.get("upgrade") !== "websocket") {
-        cookie = await upstreamLogin(env, tun);
-        r = await fetchImpl(build(cookie, spare || req));
-      }
-    } catch {
-      return html(503, "<h2>DSH çevrimdışı</h2><p>Tünel yanıt vermiyor, yeniden deneniyor.</p><script>setTimeout(()=>location.reload(),5000)</script>");
-    }
-    if (r.status === 530 || r.status === 1033) return html(503, "<h2>DSH çevrimdışı</h2><p>Tünel kapalı.</p><script>setTimeout(()=>location.reload(),5000)</script>");
-    if (r.status === 101) return r;
-    const out = new Response(r.body, r);
-    out.headers.delete("set-cookie");
-    const loc = out.headers.get("location");
-    for (const o of [origin, upOrigin]) if (loc && loc.startsWith(o)) out.headers.set("location", u.origin + loc.slice(o.length));
-    return out;
-  }
+  const relay = (env) => env.RELAY.get(env.RELAY.idFromName("agent"));
 
   return async function handle(req, env) {
     const u = new URL(req.url);
     const p = u.pathname;
     if (p === "/__status") {
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors(env), "access-control-allow-methods": "GET" } });
-      const tun = JSON.parse((await env.STATE.get("tunnel")) || "null");
-      const online = !!tun && now() - tun.updated < ONLINE_MS;
-      return Response.json({ online, updated: tun ? tun.updated : null }, { headers: { ...cors(env), "cache-control": "no-store" } });
+      const r = await relay(env).fetch("https://relay/__relay_status").then((x) => x.json()).catch(() => ({ online: false }));
+      return Response.json({ online: !!r.online }, { headers: { ...cors(env), "cache-control": "no-store" } });
     }
+    if (p === "/__agent") return relay(env).fetch(req); // the PC dials in; it authenticates with ADMIN_KEY inside the socket
     if (p === "/__login") return login(req, env);
     if (p === "/__logout") {
       return new Response(null, { status: 303, headers: { location: "/", "set-cookie": `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax` } });
     }
     if (p.startsWith("/__admin/")) return admin(req, env, p);
     if (!(await cookieValid(env, req))) return html(401, keyForm());
-    return proxy(req, env);
+    return relay(env).fetch(req);
   };
 }
 
 const handle = createHandler();
 export default { fetch: (req, env) => handle(req, env) };
+
+// ---- Relay Durable Object: one instance ("agent") holds the PC's outbound WebSocket and multiplexes HTTP + WebSocket over it ----
+const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const STALE_MS = 75_000;
+const offline = (why = "Bilgisayar henüz bağlanmadı.") => html(503, `<h2>DSH çevrimdışı</h2><p>${why}</p><script>setTimeout(()=>location.reload(),5000)</script>`);
+const fwdHeaders = (h) => [...h].filter(([k]) => !/^(cf-|x-forwarded|x-real-ip|cookie$|host$|connection$|upgrade$|sec-websocket-(key|version|extensions))/i.test(k));
+const closeCode = (c) => (c === 1000 || (c >= 3000 && c <= 4999) ? c : 1000);
+
+export class Relay {
+  constructor(state, env) {
+    this.env = env;
+    this.agent = null;
+    this.seen = 0;
+    this.n = 0;
+    this.http = new Map();
+    this.ws = new Map();
+  }
+  get online() { return !!this.agent && Date.now() - this.seen < STALE_MS; }
+  send(m) { this.agent.send(JSON.stringify(m)); }
+
+  async fetch(req) {
+    const u = new URL(req.url);
+    if (u.pathname === "/__relay_status") return Response.json({ online: this.online });
+    if (u.pathname === "/__agent") return this.acceptAgent(req);
+    if (!this.online) return offline();
+    if (req.headers.get("upgrade") === "websocket") return this.openWs(req, u);
+    return this.proxyHttp(req, u);
+  }
+
+  acceptAgent(req) {
+    if (req.headers.get("upgrade") !== "websocket") return new Response("expected websocket", { status: 426 });
+    const [client, server] = Object.values(new WebSocketPair());
+    server.accept();
+    let authed = false;
+    const timer = setTimeout(() => { if (!authed) server.close(1008, "auth"); }, 5000);
+    server.addEventListener("message", (e) => {
+      let m;
+      try { m = JSON.parse(e.data); } catch { return; }
+      if (!authed) {
+        if (m.t === "auth" && this.env.ADMIN_KEY && safeEq(String(m.key), this.env.ADMIN_KEY)) {
+          authed = true;
+          clearTimeout(timer);
+          if (this.agent && this.agent !== server) { try { this.agent.close(1000, "replaced"); } catch {} this.failAll(); }
+          this.agent = server;
+          this.seen = Date.now();
+          server.send(JSON.stringify({ t: "ok" }));
+        } else server.close(1008, "auth");
+        return;
+      }
+      this.seen = Date.now();
+      this.fromAgent(m);
+    });
+    server.addEventListener("close", () => { clearTimeout(timer); if (this.agent === server) { this.agent = null; this.failAll(); } });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  failAll() {
+    for (const e of this.http.values()) { e.rej(new Error("agent gone")); e.w.abort().catch(() => {}); }
+    this.http.clear();
+    for (const e of this.ws.values()) { e.rej(new Error("agent gone")); try { e.server.close(1011, "agent gone"); } catch {} }
+    this.ws.clear();
+  }
+
+  fromAgent(m) {
+    if (m.t === "hb") return this.send({ t: "hb" });
+    const h = this.http.get(m.id);
+    const w = this.ws.get(m.id);
+    if (m.t === "res" && h) h.res({ status: m.status, headers: m.headers });
+    else if (m.t === "chunk" && h) h.w.write(unb64(m.b)).catch(() => {});
+    else if (m.t === "end" && h) { this.http.delete(m.id); h.w.close().catch(() => {}); }
+    else if (m.t === "err" && h) { this.http.delete(m.id); h.rej(new Error(m.msg || "upstream")); h.w.abort().catch(() => {}); }
+    else if (m.t === "wsopened" && w) w.open(m.protocol || "");
+    else if (m.t === "wsfail" && w) w.rej(new Error("ws"));
+    else if (m.t === "wsmsg" && w) { try { w.server.send(m.bin ? unb64(m.d).buffer : m.d); } catch {} }
+    else if (m.t === "wsclose" && w) { this.ws.delete(m.id); try { w.server.close(closeCode(m.code), String(m.reason || "").slice(0, 100)); } catch {} }
+  }
+
+  async proxyHttp(req, u) {
+    const id = ++this.n;
+    let body = null;
+    if (!["GET", "HEAD"].includes(req.method)) {
+      const buf = new Uint8Array(await req.arrayBuffer());
+      if (buf.length > 8 * 1024 * 1024) return new Response("payload too large", { status: 413 });
+      body = b64(buf);
+    }
+    const ts = new TransformStream();
+    const e = { w: ts.writable.getWriter() };
+    const head = new Promise((res, rej) => { e.res = res; e.rej = rej; });
+    head.catch(() => {});
+    this.http.set(id, e);
+    this.send({ t: "req", id, method: req.method, path: u.pathname + u.search, headers: fwdHeaders(req.headers), body });
+    req.signal?.addEventListener("abort", () => { if (this.http.delete(id)) { try { this.send({ t: "abort", id }); } catch {} e.w.abort().catch(() => {}); } });
+    const timer = setTimeout(() => e.rej(new Error("timeout")), 60_000);
+    try {
+      const h = await head;
+      clearTimeout(timer);
+      const nullBody = req.method === "HEAD" || [101, 204, 205, 304].includes(h.status);
+      if (nullBody) { this.http.delete(id); e.w.close().catch(() => {}); }
+      return new Response(nullBody ? null : ts.readable, { status: h.status, headers: h.headers });
+    } catch {
+      clearTimeout(timer);
+      this.http.delete(id);
+      return offline("Bilgisayar yanıt vermedi, yeniden deneniyor.");
+    }
+  }
+
+  async openWs(req, u) {
+    const id = ++this.n;
+    const [client, server] = Object.values(new WebSocketPair());
+    server.accept();
+    server.binaryType = "arraybuffer"; // Workers default is "blob"
+    const e = { server };
+    const opened = new Promise((res, rej) => { e.open = res; e.rej = rej; });
+    opened.catch(() => {});
+    this.ws.set(id, e);
+    server.addEventListener("message", (ev) => {
+      if (!this.agent) return;
+      const bin = typeof ev.data !== "string";
+      this.send({ t: "wsmsg", id, bin, d: bin ? b64(new Uint8Array(ev.data)) : ev.data });
+    });
+    server.addEventListener("close", (ev) => { if (this.ws.delete(id) && this.agent) this.send({ t: "wsclose", id, code: ev.code, reason: ev.reason }); });
+    const protocols = (req.headers.get("sec-websocket-protocol") || "").split(",").map((x) => x.trim()).filter(Boolean);
+    this.send({ t: "wsopen", id, path: u.pathname + u.search, headers: fwdHeaders(req.headers), protocols });
+    const timer = setTimeout(() => e.rej(new Error("timeout")), 15_000);
+    try {
+      const protocol = await opened;
+      clearTimeout(timer);
+      return new Response(null, { status: 101, webSocket: client, headers: protocol ? { "sec-websocket-protocol": protocol } : {} });
+    } catch {
+      clearTimeout(timer);
+      this.ws.delete(id);
+      try { server.close(1011, "upstream"); } catch {}
+      return new Response("bad gateway", { status: 502 });
+    }
+  }
+}

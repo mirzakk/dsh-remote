@@ -1,0 +1,1 @@
+{ "name": "dsh-remote-agent", "private": true, "type": "module", "dependencies": { "ws": "^8.18.0" }, "scripts": { "test": "node --test agent.test.mjs" } }

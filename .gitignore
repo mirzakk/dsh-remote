@@ -3,3 +3,5 @@ worker/.wrangler/
 *.log
 LINK.txt
 secrets.json
+agent/node_modules/
+worker/.dev.vars
